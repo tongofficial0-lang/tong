@@ -30,8 +30,8 @@ textarea,input{width:calc(100% - 28px);margin:8px 14px;padding:10px;border-radiu
 <script>
 // ===== SETTINGS (edit these) =====
 const DB="https://tong-orders-default-rtdb.asia-southeast1.firebasedatabase.app";
-const STAFF_PIN="1234";  // staff panel PIN
-const OWNER_PIN="5678";  // menu editor PIN (change it!)
+const STAFF_PIN="890654";  // staff panel PIN
+const OWNER_PIN="326379";  // menu editor PIN (change it!)
 const DEF=[
  ["চা ও নাস্তা / Tea & Snacks",[["Normal Tea","সাধারণ চা",25],["Lemon Tea","লেবু চা",15],["Horlicks Tea","হরলিক্স চা",55],["Singara","সিঙ্গারা",5],["Alu Chop","আলু চপ",7]]],
  ["খাবার / Food",[["Meatbox","মিটবক্স",100],["Halim (2 roti)","হালিম (২ রুটি)",75],["Add-on Roti","রুটি",7],["Chicken Chowmein","চিকেন চাউমিন",120],["Egg Chowmein","ডিম চাউমিন",80],["French Fry","ফ্রেঞ্চ ফ্রাই",100]]]
@@ -129,13 +129,23 @@ function staff(){
   pinGate(OWNER_PIN,"tongOwner",()=>{w.remove();editor(main)});
   const x=el("button","btn","← Back");x.style.cssText="margin:14px";x.onclick=()=>{w.remove();main.classList.remove("hide")};w.append(x)};
  main.append(ed,info,list);app.append(main);
- const beep=()=>{try{ctx=ctx||new AudioContext();[0,.25,.5].forEach(d=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;o.connect(g);g.connect(ctx.destination);g.gain.setValueAtTime(.4,ctx.currentTime+d);o.start(ctx.currentTime+d);o.stop(ctx.currentTime+d+.18)})}catch(e){}};
- document.body.addEventListener("click",()=>{ctx=ctx||new AudioContext()},{once:true});
+ const beep=()=>{try{ctx=ctx||new AudioContext();ctx.resume();[0,.25,.5].forEach(d=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;o.connect(g);g.connect(ctx.destination);g.gain.setValueAtTime(.4,ctx.currentTime+d);o.start(ctx.currentTime+d);o.stop(ctx.currentTime+d+.18)})}catch(e){}};
+ const say=t=>{try{const u=new SpeechSynthesisUtterance(t[0]);u.lang=t[1];const v=speechSynthesis.getVoices().find(v=>v.lang.replace("_","-").toLowerCase().startsWith(t[1].slice(0,2)));if(v)u.voice=v;u.rate=.95;speechSynthesis.speak(u)}catch(e){}};
+ const hasBn=()=>{try{return speechSynthesis.getVoices().some(v=>v.lang.toLowerCase().startsWith("bn"))}catch(e){return false}};
+ const announce=l=>{if(localStorage.tongMute)return;beep();setTimeout(()=>l.slice(0,3).forEach(x=>say(hasBn()?["নতুন অর্ডার এসেছে। টেবিল "+x.table,"bn-BD"]:["New order. Table "+x.table,"en-US"])),900)};
+ const snd=el("button","btn",localStorage.tongMute?"🔇 Sound OFF":"🔊 Sound ON"),tst=el("button","btn","▶ Test");
+ snd.style.margin=tst.style.margin="10px 0 0 8px";
+ snd.onclick=()=>{if(localStorage.tongMute)delete localStorage.tongMute;else localStorage.tongMute="1";snd.textContent=localStorage.tongMute?"🔇 Sound OFF":"🔊 Sound ON"};
+ tst.onclick=()=>{const m=localStorage.tongMute;delete localStorage.tongMute;announce([{table:"5"}]);if(m)localStorage.tongMute=m};
+ ed.after(snd,tst);
+ let wl;const keep=async()=>{try{wl=await navigator.wakeLock.request("screen")}catch(e){}};
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible")keep()});
+ document.body.addEventListener("click",()=>{ctx=ctx||new AudioContext();ctx.resume();try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}catch(e){}keep()},{once:true});
  async function load(){
   try{const o=await api("GET","orders")||{};const day=new Date().setHours(0,0,0,0);
    const a=Object.entries(o).map(([id,v])=>({id,...v})).filter(v=>v.ts>=day).sort((x,y)=>(x.status=="done")-(y.status=="done")||x.ts-y.ts);
    const pend=a.filter(x=>x.status!="done");
-   if(seen&&pend.some(x=>!seen.has(x.id)))beep();seen=new Set(a.map(x=>x.id));
+   if(seen){const nw=pend.filter(x=>!seen.has(x.id));if(nw.length)announce(nw)}seen=new Set(a.map(x=>x.id));
    document.title=(pend.length?"("+pend.length+") ":"")+"টঙ Orders";
    info.textContent=pend.length+" pending";list.replaceChildren(...a.map(card))}
   catch(e){info.textContent="Offline – retrying…"}}
