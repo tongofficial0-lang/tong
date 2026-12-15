@@ -29,43 +29,57 @@ textarea,input{width:calc(100% - 28px);margin:8px 14px;padding:10px;border-radiu
 <div id="app"></div>
 <script>
 // ===== SETTINGS (edit these) =====
-const DB="https://tong-orders-default-rtdb.asia-southeast1.firebasedatabase.app";            // Firebase Realtime Database URL, e.g. https://tong-xxxx-default-rtdb.firebaseio.com  (empty = demo mode on this phone only)
-const STAFF_PIN="1234"; // change this
-const MENU=[
+const DB="https://tong-orders-default-rtdb.asia-southeast1.firebasedatabase.app";
+const STAFF_PIN="1234";  // staff panel PIN
+const OWNER_PIN="5678";  // menu editor PIN (change it!)
+const DEF=[
  ["চা ও নাস্তা / Tea & Snacks",[["Normal Tea","সাধারণ চা",25],["Lemon Tea","লেবু চা",15],["Horlicks Tea","হরলিক্স চা",55],["Singara","সিঙ্গারা",5],["Alu Chop","আলু চপ",7]]],
  ["খাবার / Food",[["Meatbox","মিটবক্স",100],["Halim (2 roti)","হালিম (২ রুটি)",75],["Add-on Roti","রুটি",7],["Chicken Chowmein","চিকেন চাউমিন",120],["Egg Chowmein","ডিম চাউমিন",80],["French Fry","ফ্রেঞ্চ ফ্রাই",100]]]
 ];
 // =================================
-const FLAT=MENU.flatMap(s=>s[1]);const $=s=>document.querySelector(s),app=$("#app");
+let MENU=DEF.map(([h,a])=>({h,items:a.map(([n,b,p])=>({n,b,p,on:1}))}));
+const flat=()=>MENU.flatMap(s=>s.items);
+const $=s=>document.querySelector(s),app=$("#app");
 const P=new URLSearchParams(location.search),TABLE=P.get("t")||"?",STAFF=P.has("staff");
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 async function api(m,p,b){
- if(!DB){const o=JSON.parse(localStorage.tongDemo||"{}");let r=null;
+ if(!DB){
+  if(p=="menu"){if(m=="GET")return JSON.parse(localStorage.tongMenu||"null");localStorage.tongMenu=JSON.stringify(b);return b}
+  const o=JSON.parse(localStorage.tongDemo||"{}");let r=null;
   if(m=="GET"){r=p=="orders"?o:o[p.split("/")[1]]||null}
   else if(m=="POST"){const id="d"+Date.now();o[id]=b;r={name:id}}
   else{const id=p.split("/")[1];o[id]=Object.assign(o[id]||{},b)}
   localStorage.tongDemo=JSON.stringify(o);return r}
  const r=await fetch(DB.replace(/\/$/,"")+"/"+p+".json",{method:m,body:b?JSON.stringify(b):undefined});return r.json()}
+async function loadMenu(){try{const x=await api("GET","menu");if(x){const m=Object.values(x).map(s=>({h:s.h||"",items:Object.values(s.items||{})})).filter(s=>s.items.length);if(m.length)MENU=m}}catch(e){}}
 const total=i=>i.reduce((s,x)=>s+x.q*x.p,0);
 const fmt=i=>i.map(x=>x.q+"× "+x.n).join(", ");
 
 /* ---------- CUSTOMER ---------- */
 function customer(){
- $("#tbl").textContent="Table "+TABLE;const cart={};
+ const cart={};
+ const tin=el("input");tin.placeholder="Table number / টেবিল নম্বর *";tin.value=TABLE=="?"?"":TABLE;tin.maxLength=20;
+ const nin=el("input");nin.placeholder="Your name / আপনার নাম";nin.value=localStorage.tongName||"";nin.maxLength=40;
+ const pin=el("input");pin.type="tel";pin.placeholder="Phone number / ফোন নম্বর";pin.value=localStorage.tongPhone||"";pin.maxLength=20;
+ const pill=()=>$("#tbl").textContent="Table "+(tin.value.trim()||"?");pill();
  const bar=el("div","bar");const sum=el("span");const go=el("button",null,"Place order");go.disabled=true;bar.append(sum,go);
  const note=el("textarea");note.placeholder="Note (e.g. less sugar) / কোনো নোট";note.rows=2;
- function upd(){const it=Object.entries(cart).filter(e=>e[1]>0);const t=it.reduce((s,[n,q])=>s+q*FLAT.find(f=>f[0]==n)[2],0);
-  sum.textContent=it.length?"৳"+t+" · "+it.reduce((s,e)=>s+e[1],0)+" items":"Select items";go.disabled=!it.length}
- MENU.forEach(([h,items])=>{app.append(el("h2",null,h));items.forEach(([n,bn,pr])=>{
-  const r=el("div","item");const b=el("b",null,n);b.append(el("span",null,bn+" · ৳"+pr));
+ const price=n=>flat().find(f=>f.n==n).p;
+ function upd(){const it=Object.entries(cart).filter(e=>e[1]>0);const t=it.reduce((s,[n,q])=>s+q*price(n),0);
+  sum.textContent=it.length?"৳"+t+" · "+it.reduce((s,e)=>s+e[1],0)+" items":"Select items";go.disabled=!it.length||!tin.value.trim()}
+ tin.oninput=()=>{pill();upd()};
+ MENU.forEach(s=>{app.append(el("h2",null,s.h));s.items.forEach(it=>{
+  const r=el("div","item");const b=el("b",null,it.n);b.append(el("span",null,(it.b||"")+" · ৳"+it.p));r.append(b);
+  if(!it.on){r.style.opacity=.5;r.append(el("span",null,"Sold out / শেষ"));app.append(r);return}
   const q=el("div","q"),mn=el("button",null,"−"),c=el("span",null,"0"),pl=el("button",null,"+");
-  mn.onclick=()=>{cart[n]=Math.max(0,(cart[n]||0)-1);c.textContent=cart[n];upd()};
-  pl.onclick=()=>{cart[n]=(cart[n]||0)+1;c.textContent=cart[n];upd()};
-  q.append(mn,c,pl);r.append(b,q);app.append(r)})});
- app.append(note,bar);
+  mn.onclick=()=>{cart[it.n]=Math.max(0,(cart[it.n]||0)-1);c.textContent=cart[it.n];upd()};
+  pl.onclick=()=>{cart[it.n]=(cart[it.n]||0)+1;c.textContent=cart[it.n];upd()};
+  q.append(mn,c,pl);r.append(q);app.append(r)})});
+ app.append(el("h2",null,"Your details / আপনার তথ্য"),tin,nin,pin,note,bar);upd();
  go.onclick=async()=>{go.disabled=true;go.textContent="Sending…";
-  const items=Object.entries(cart).filter(e=>e[1]>0).map(([n,q])=>({n,q,p:FLAT.find(f=>f[0]==n)[2]}));
-  try{const r=await api("POST","orders",{table:TABLE,items,note:note.value.slice(0,200),status:"pending",ts:Date.now()});track(r.name)}
+  const items=Object.entries(cart).filter(e=>e[1]>0).map(([n,q])=>({n,q,p:price(n)}));
+  localStorage.tongName=nin.value.trim();localStorage.tongPhone=pin.value.trim();
+  try{const r=await api("POST","orders",{table:tin.value.trim(),name:nin.value.trim(),phone:pin.value.trim(),items,note:note.value.slice(0,200),status:"pending",ts:Date.now()});track(r.name)}
   catch(e){go.disabled=false;go.textContent="Retry – no connection"}};
 }
 function track(id){
@@ -73,12 +87,48 @@ function track(id){
  const more=el("button","btn","Order more");more.onclick=()=>location.reload();c.append(s,m,more);app.append(c);
  const t=setInterval(async()=>{try{const o=await api("GET","orders/"+id);if(o&&o.status=="done"){m.textContent="Your order is served. Enjoy! 😊 ধন্যবাদ";clearInterval(t)}}catch(e){}},5000)}
 
+/* ---------- MENU EDITOR (owner PIN) ---------- */
+function pinGate(pin,key,ok){
+ if(localStorage[key]==pin){ok();return}
+ const i=el("input");i.type="password";i.placeholder="PIN";i.inputMode="numeric";
+ const b=el("button","btn","Open");b.style.margin="0 14px";
+ b.onclick=()=>{if(i.value==pin){localStorage[key]=i.value;ok()}else i.value=""};
+ app.append(i,b)}
+function editor(main){
+ main.classList.add("hide");let d=JSON.parse(JSON.stringify(MENU));
+ const box=el("div");app.append(box);
+ const inp=(v,ph,f,type)=>{const i=el("input");i.value=v==null?"":v;i.placeholder=ph;if(type)i.type=type;if(type=="number")i.inputMode="numeric";i.oninput=()=>f(i.value);i.style.cssText="width:100%;margin:4px 0";return i};
+ function draw(){box.replaceChildren();
+  box.append(el("h2",null,"✏️ Menu editor"));
+  d.forEach((s,si)=>{
+   const h=inp(s.h,"Section name",v=>s.h=v);h.style.cssText="width:calc(100% - 28px);margin:12px 14px 4px;font-weight:700";box.append(h);
+   s.items.forEach((it,ii)=>{
+    const c=el("div","card");c.style.borderColor="#999";
+    const tg=el("button","btn",it.on?"Available ✔":"Sold out ✖");tg.onclick=()=>{it.on=it.on?0:1;draw()};
+    const del=el("button","btn","🗑 Delete");del.onclick=()=>{if(confirm("Delete "+(it.n||"item")+"?")){s.items.splice(ii,1);draw()}};
+    c.append(inp(it.n,"Item name (English)",v=>it.n=v),inp(it.b,"বাংলা নাম (optional)",v=>it.b=v),inp(it.p,"Price ৳",v=>it.p=Number(v)||0,"number"),tg,del);box.append(c)});
+   const a=el("button","btn","+ Add item to this section");a.style.margin="6px 14px";a.onclick=()=>{s.items.push({n:"",b:"",p:0,on:1});draw()};box.append(a)});
+  const as=el("button","btn","+ Add new section");as.style.cssText="margin:14px";as.onclick=()=>{d.push({h:"New section",items:[]});draw()};
+  const sv=el("button","btn","💾 Save menu");sv.style.cssText="margin:14px;background:#1a9a3c;color:#fff";
+  sv.onclick=async()=>{
+   const m=d.map(s=>({h:s.h.trim(),items:s.items.filter(i=>i.n.trim()).map(i=>({n:i.n.trim(),b:(i.b||"").trim(),p:i.p,on:i.on?1:0}))})).filter(s=>s.items.length);
+   const names=m.flatMap(s=>s.items.map(i=>i.n));
+   if(!m.length||new Set(names).size!=names.length){alert("Each item needs a different name, and the menu can't be empty.");return}
+   sv.textContent="Saving…";try{await api("PUT","menu",m);MENU=m;alert("Menu saved ✔");box.remove();main.classList.remove("hide")}catch(e){sv.textContent="💾 Save menu";alert("Could not save. Check connection.")}};
+  const bk=el("button","btn","← Back to orders");bk.style.cssText="margin:14px;background:#0b0b0b;color:#FEE107";bk.onclick=()=>{box.remove();main.classList.remove("hide")};
+  box.append(as,sv,bk)}
+ draw()}
+
 /* ---------- STAFF ---------- */
 function staff(){
  $("#tbl").textContent="Staff";$("#sub").textContent="Kitchen / Orders";
- if(localStorage.tongPin!=STAFF_PIN){const i=el("input");i.type="password";i.placeholder="Staff PIN";i.inputMode="numeric";
-  const b=el("button","btn","Open");b.style.margin="0 14px";b.onclick=()=>{if(i.value==STAFF_PIN){localStorage.tongPin=i.value;location.reload()}else i.value=""};app.append(i,b);return}
- let seen=null,ctx;const list=el("div"),info=el("div","center","Loading…");app.append(info,list);
+ if(localStorage.tongPin!=STAFF_PIN){pinGate(STAFF_PIN,"tongPin",()=>location.reload());return}
+ let seen=null,ctx;const main=el("div"),list=el("div"),info=el("div","center","Loading…");
+ const ed=el("button","btn","✏️ Edit menu");ed.style.margin="10px 14px 0";
+ ed.onclick=()=>{const w=el("div");app.append(w);main.classList.add("hide");
+  pinGate(OWNER_PIN,"tongOwner",()=>{w.remove();editor(main)});
+  const x=el("button","btn","← Back");x.style.cssText="margin:14px";x.onclick=()=>{w.remove();main.classList.remove("hide")};w.append(x)};
+ main.append(ed,info,list);app.append(main);
  const beep=()=>{try{ctx=ctx||new AudioContext();[0,.25,.5].forEach(d=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;o.connect(g);g.connect(ctx.destination);g.gain.setValueAtTime(.4,ctx.currentTime+d);o.start(ctx.currentTime+d);o.stop(ctx.currentTime+d+.18)})}catch(e){}};
  document.body.addEventListener("click",()=>{ctx=ctx||new AudioContext()},{once:true});
  async function load(){
@@ -92,15 +142,18 @@ function staff(){
  function card(x){
   const c=el("div","card "+(x.status=="done"?"done":"pending")),r=el("div","row");
   r.append(el("b",null,"Table "+x.table),el("span","tag",x.status=="done"?"DONE":"PENDING"));
-  c.append(r,el("div",null,fmt(x.items||[])));if(x.note)c.append(el("i",null,"📝 "+x.note));
+  c.append(r);
+  if(x.name||x.phone){const w=el("div",null,x.name?"👤 "+x.name+" ":"");const ph=(x.phone||"").replace(/[^\d+]/g,"");
+   if(/^\+?\d{5,15}$/.test(ph)){const a=el("a",null,"📞 "+x.phone);a.href="tel:"+ph;w.append(a)}else if(x.phone)w.append(document.createTextNode("📞 "+x.phone));c.append(w)}
+  c.append(el("div",null,fmt(x.items||[])));if(x.note)c.append(el("i",null,"📝 "+x.note));
   c.append(el("div",null,"৳"+total(x.items||[])+" · "+new Date(x.ts).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})));
   if(x.status!="done"){
    const d=el("button","btn","✔ Done");d.onclick=async()=>{await api("PATCH","orders/"+x.id,{status:"done"});load()};
-   const s=el("select");s.append(new Option("+ Add item",""));FLAT.forEach(f=>s.append(new Option(f[0]+" ৳"+f[2],f[0])));
-   s.onchange=async()=>{if(!s.value)return;const f=FLAT.find(z=>z[0]==s.value),it=(x.items||[]).map(z=>({...z})),e=it.find(z=>z.n==f[0]);
-    e?e.q++:it.push({n:f[0],q:1,p:f[2]});await api("PATCH","orders/"+x.id,{items:it});load()};
+   const s=el("select");s.append(new Option("+ Add item",""));flat().filter(f=>f.on).forEach(f=>s.append(new Option(f.n+" ৳"+f.p,f.n)));
+   s.onchange=async()=>{if(!s.value)return;const f=flat().find(z=>z.n==s.value),it=(x.items||[]).map(z=>({...z})),e=it.find(z=>z.n==f.n);
+    e?e.q++:it.push({n:f.n,q:1,p:f.p});await api("PATCH","orders/"+x.id,{items:it});load()};
    s.style.cssText="padding:8px;font-size:14px;border-radius:8px";c.append(d,s)}
   return c}
  load();setInterval(load,3000)}
-STAFF?staff():customer();
+loadMenu().then(()=>STAFF?staff():customer());
 </script></body></html>
