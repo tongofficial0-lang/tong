@@ -138,6 +138,21 @@ function staff(){
  snd.onclick=()=>{if(localStorage.tongMute)delete localStorage.tongMute;else localStorage.tongMute="1";snd.textContent=localStorage.tongMute?"🔇 Sound OFF":"🔊 Sound ON"};
  tst.onclick=()=>{const m=localStorage.tongMute;delete localStorage.tongMute;announce([{table:"5"}]);if(m)localStorage.tongMute=m};
  ed.after(snd,tst);
+ let all=[],shown=[];
+ const sb=el("input");sb.placeholder="🔍 Search table number…";sb.type="search";
+ const rt=el("button","btn","🔊 Read this table's orders");rt.style.margin="0 14px";rt.classList.add("hide");
+ info.before(sb);sb.after(rt);
+ const itemTxt=(x,bn)=>(x.items||[]).map(i=>{const m=flat().find(f=>f.n==i.n);return i.q+" "+(bn&&m&&m.b?m.b:i.n)}).join(", ");
+ const read=l=>{try{speechSynthesis.cancel()}catch(e){}const bn=hasBn();
+  const t=l.map(x=>bn?"টেবিল "+x.table+"। অর্ডার: "+itemTxt(x,1)+(x.note?"। নোট: "+x.note:""):"Table "+x.table+". Order: "+itemTxt(x,0)+(x.note?". Note: "+x.note:"")).join(bn?"। পরের অর্ডার। ":". Next order. ");
+  say([t,bn?"bn-BD":"en-US"])};
+ const readTable=()=>{const p=shown.filter(x=>x.status!="done");if(p.length)read(p);else{try{speechSynthesis.cancel()}catch(e){}hasBn()?say(["এই টেবিলে কোনো পেন্ডিং অর্ডার নেই","bn-BD"]):say(["No pending order for this table","en-US"])}};
+ const render=()=>{const q=sb.value.trim().toLowerCase();let v=all;
+  if(q){v=all.filter(x=>String(x.table).toLowerCase()==q);if(!v.length)v=all.filter(x=>String(x.table).toLowerCase().includes(q))}
+  shown=v;rt.classList.toggle("hide",!q);const pn=all.filter(x=>x.status!="done").length;
+  info.textContent=q?"Table "+sb.value.trim()+": "+v.length+" order(s)"+(v.length?"":" today"):pn+" pending";
+  document.title=(pn?"("+pn+") ":"")+"টঙ Orders";list.replaceChildren(...v.map(card))};
+ sb.oninput=render;rt.onclick=readTable;sb.onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();sb.blur();readTable()}};
  let wl;const keep=async()=>{try{wl=await navigator.wakeLock.request("screen")}catch(e){}};
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible")keep()});
  document.body.addEventListener("click",()=>{ctx=ctx||new AudioContext();ctx.resume();try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}catch(e){}keep()},{once:true});
@@ -146,12 +161,11 @@ function staff(){
    const a=Object.entries(o).map(([id,v])=>({id,...v})).filter(v=>v.ts>=day).sort((x,y)=>(x.status=="done")-(y.status=="done")||x.ts-y.ts);
    const pend=a.filter(x=>x.status!="done");
    if(seen){const nw=pend.filter(x=>!seen.has(x.id));if(nw.length)announce(nw)}seen=new Set(a.map(x=>x.id));
-   document.title=(pend.length?"("+pend.length+") ":"")+"টঙ Orders";
-   info.textContent=pend.length+" pending";list.replaceChildren(...a.map(card))}
+   all=a;render()}
   catch(e){info.textContent="Offline – retrying…"}}
  function card(x){
   const c=el("div","card "+(x.status=="done"?"done":"pending")),r=el("div","row");
-  r.append(el("b",null,"Table "+x.table),el("span","tag",x.status=="done"?"DONE":"PENDING"));
+  r.append(el("b",null,"Table "+x.table),el("span","tag",x.status=="done"?"DONE":"PENDING"));r.style.cursor="pointer";r.onclick=()=>read([x]);
   c.append(r);
   if(x.name||x.phone){const w=el("div",null,x.name?"👤 "+x.name+" ":"");const ph=(x.phone||"").replace(/[^\d+]/g,"");
    if(/^\+?\d{5,15}$/.test(ph)){const a=el("a",null,"📞 "+x.phone);a.href="tel:"+ph;w.append(a)}else if(x.phone)w.append(document.createTextNode("📞 "+x.phone));c.append(w)}
@@ -163,6 +177,7 @@ function staff(){
    s.onchange=async()=>{if(!s.value)return;const f=flat().find(z=>z.n==s.value),it=(x.items||[]).map(z=>({...z})),e=it.find(z=>z.n==f.n);
     e?e.q++:it.push({n:f.n,q:1,p:f.p});await api("PATCH","orders/"+x.id,{items:it});load()};
    s.style.cssText="padding:8px;font-size:14px;border-radius:8px";c.append(d,s)}
+  const rd=el("button","btn","🔊 Read");rd.onclick=()=>read([x]);c.append(rd);
   return c}
  load();setInterval(load,3000)}
 loadMenu().then(()=>STAFF?staff():customer());
